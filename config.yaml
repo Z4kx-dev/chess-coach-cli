@@ -1,0 +1,29 @@
+chesscom_username: "SEU_USUARIO_CHESS_COM"
+database_path: "chess_coach.db"
+
+stockfish:
+  path: "/data/data/com.termux/files/usr/bin/stockfish"
+  depth: 12
+  time_limit: 0.10
+  threads: 2
+  hash_mb: 128
+  move_overhead_ms: 20
+  critical_depth: 16
+  critical_time_limit: 0.35
+
+llm:
+  provider: "ollama"
+  api_url: "http://localhost:11434/api/chat"
+  model: "llama3.2"
+  temperature: 0.3
+  repeat_penalty: 1.15
+  num_ctx: 4096
+  timeout_seconds: 120
+
+analysis:
+  user_agent: "ChessCoachCLI/2.0"
+  request_timeout_seconds: 30
+  max_games_per_sync: 0
+  mistake_cpl: 100
+  blunder_cpl: 200
+  batch_size: 20
