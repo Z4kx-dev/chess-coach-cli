@@ -118,18 +118,18 @@ def perform_sync(emit) -> None:
     cfg = load_config()
     db = ChessDatabase(cfg["_database_path"])
     ac = cfg["analysis"]
-    emit("1/3 · Conectando ao Chess.com…\\n")
+    emit("1/3 · Conectando ao Chess.com…\n")
     fetcher = ChessComFetcher(cfg["chesscom_username"], db,
         ac.get("user_agent", "ChessCoachCLI/2.0"),
         int(ac.get("request_timeout_seconds", 30)))
     result = fetcher.sync(int(ac.get("max_games_per_sync", 0)))
-    emit(f"Sincronização: {result['downloaded']} encontradas, {result['inserted']} novas.\\n")
+    emit(f"Sincronização: {result['downloaded']} encontradas, {result['inserted']} novas.\n")
     pending = db.pending_games()
-    emit(f"2/3 · {len(pending)} partidas pendentes.\\n")
+    emit(f"2/3 · {len(pending)} partidas pendentes.\n")
     analyzed_now = failed = 0
     if pending:
         sf = cfg["stockfish"]
-        emit("3/3 · Iniciando Stockfish local no Android…\\n")
+        emit("3/3 · Iniciando Stockfish local no Android…\n")
         with StockfishAnalyzer(sf["path"], sf.get("depth", 12), sf.get("time_limit", 0.1),
             sf.get("threads", 2), sf.get("hash_mb", 128), sf.get("move_overhead_ms", 20),
             ac.get("mistake_cpl", 100), ac.get("blunder_cpl", 200),
@@ -143,17 +143,17 @@ def perform_sync(emit) -> None:
                     analyzed_now += 1
                 except Exception as exc:
                     failed += 1
-                    emit(f"Partida {index}/{total}: falha ({type(exc).__name__}).\\n")
+                    emit(f"Partida {index}/{total}: falha ({type(exc).__name__}).\n")
                 if index == total or index % max(1, min(5, total // 10 or 1)) == 0:
-                    emit(f"Progresso: {index}/{total} · {analyzed_now} analisadas · {failed} falhas.\\n")
+                    emit(f"Progresso: {index}/{total} · {analyzed_now} analisadas · {failed} falhas.\n")
     p = db.player_profile()
-    emit(f"\\nConcluído.\\nPartidas no banco: {p['games_downloaded']}\\nPartidas analisadas: {p['games_analyzed']}\\nPendentes: {p['pending_games']}\\nNesta execução: {analyzed_now} analisadas, {failed} falhas.\\n")
+    emit(f"\nConcluído.\nPartidas no banco: {p['games_downloaded']}\nPartidas analisadas: {p['games_analyzed']}\nPendentes: {p['pending_games']}\nNesta execução: {analyzed_now} analisadas, {failed} falhas.\n")
 
 
 def perform_stats(emit) -> None:
     cfg = load_config()
     p = ChessDatabase(cfg["_database_path"]).player_profile()
-    emit(f"Estatísticas atuais\\nPartidas baixadas: {p['games_downloaded']}\\nPartidas analisadas: {p['games_analyzed']}\\nPendentes: {p['pending_games']}\\nErros detectados: {p['mistakes_count']}\\n")
+    emit(f"Estatísticas atuais\nPartidas baixadas: {p['games_downloaded']}\nPartidas analisadas: {p['games_analyzed']}\nPendentes: {p['pending_games']}\nErros detectados: {p['mistakes_count']}\n")
 
 def build_messages(job: dict) -> list[dict]:
     try:
