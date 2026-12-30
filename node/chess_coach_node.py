@@ -7,6 +7,7 @@ import json
 import os
 import random
 import time
+from urllib.parse import quote
 
 import requests
 import websockets
@@ -34,7 +35,7 @@ def generate(job: dict) -> str:
     return answer
 
 async def run():
-    url = SERVER.replace("https://", "wss://").replace("http://", "ws://") + "/node?token=" + TOKEN
+    url = SERVER.replace("https://", "wss://").replace("http://", "ws://") + "/node?token=" + quote(TOKEN, safe="")
     print(f"Chess Coach Node iniciando. Modelo: {MODEL}")
     while True:
         try:
