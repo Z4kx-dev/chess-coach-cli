@@ -13,12 +13,12 @@ stockfish:
 
 llm:
   provider: "ollama"
-  api_url: "http://localhost:11434/api/chat"
-  model: "llama3.2"
+  api_url: "http://127.0.0.1:11434/api/chat"
+  model: "llama3.2:3b"
   temperature: 0.3
   repeat_penalty: 1.15
   num_ctx: 4096
-  timeout_seconds: 120
+  timeout_seconds: 240
 
 analysis:
   user_agent: "ChessCoachCLI/2.0"
