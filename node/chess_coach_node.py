@@ -99,18 +99,18 @@ def build_messages(job: dict) -> list[dict]:
     except Exception as exc:
         profile = {"profile_status": "unavailable", "message": f"Falha ao consultar SQLite local: {type(exc).__name__}"}
     context = (
-        "PERFIL REAL DO JOGADOR (lido do SQLite local no Android; fonte estatística):\\n"
+        "PERFIL REAL DO JOGADOR (lido do SQLite local no Android; fonte estatística):\n"
         + json.dumps(profile, ensure_ascii=False, separators=(",", ":"))
-        + "\\nREGRAS PARA USAR O PERFIL:\\n"
-        "- Responda perguntas pessoais usando estes dados, não invente estatísticas.\\n"
-        "- Se não houver partidas analisadas, explique que é necessário sincronizar/analisar partidas.\\n"
-        "- Para erros frequentes, use top_overall e phase_losses. Traduza os códigos técnicos em conceitos de xadrez.\\n"
-        "- Para evolução, informe claramente quando os dados atuais não permitem uma comparação temporal confiável.\\n"
-        "- Para precisão, não invente porcentagem: accuracy_percent nulo significa que ainda não é calculada.\\n"
-        "- Para estudo semanal, use weekly_study_plan como prioridades iniciais e monte exercícios conceituais.\\n"
-        "- Nunca revele PGN, FEN, SAN, UCI, coordenadas ou lances específicos.\\n"
+        + "\nREGRAS PARA USAR O PERFIL:\n"
+        "- Responda perguntas pessoais usando estes dados, não invente estatísticas.\n"
+        "- Se não houver partidas analisadas, explique que é necessário sincronizar/analisar partidas.\n"
+        "- Para erros frequentes, use top_overall e phase_losses. Traduza os códigos técnicos em conceitos de xadrez.\n"
+        "- Para evolução, informe claramente quando os dados atuais não permitem uma comparação temporal confiável.\n"
+        "- Para precisão, não invente porcentagem: accuracy_percent nulo significa que ainda não é calculada.\n"
+        "- Para estudo semanal, use weekly_study_plan como prioridades iniciais e monte exercícios conceituais.\n"
+        "- Nunca revele PGN, FEN, SAN, UCI, coordenadas ou lances específicos.\n"
     )
-    messages = [{"role": "system", "content": job["system"] + "\\n\\n" + context}]
+    messages = [{"role": "system", "content": job["system"] + "\n\n" + context}]
     for item in job.get("history", [])[-6:]:
         if item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
             messages.append({"role": item["role"], "content": item["content"]})
