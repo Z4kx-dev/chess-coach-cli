@@ -227,8 +227,13 @@ async def run():
                     if kind not in ("generate", "sync", "stats"):
                         continue
                     request_id = job.get("id")
+                    print(f"Solicitação recebida do site: {kind} (id={request_id})", flush=True)
                     try:
                         if kind in ("sync", "stats"):
+                            await ws.send(json.dumps({
+                                "type": "chunk", "id": request_id,
+                                "content": ("Solicitação /sync recebida pelo Android. Iniciando sincronização...\\n" if kind == "sync" else "Solicitação /stats recebida. Consultando banco local...\\n")
+                            }, ensure_ascii=False))
                             loop = asyncio.get_running_loop()
                             queue: asyncio.Queue = asyncio.Queue()
                             def emit(piece):
