@@ -89,4 +89,4 @@ Acesse a URL do serviço Render e informe o `CHESS_COACH_WEB_TOKEN`. O chat veri
 - O serviço permite um nó conectado por vez.
 - O chat é protegido por token compartilhado, não por contas individuais.
 - O filtro antisspoiler precisa ser reforçado e testado antes de tratar a interface como produto público.
-- Esta primeira versão é um protótipo funcional de chat. A integração do perfil/estatísticas SQLite e Stockfish com a API web ainda é uma etapa separada.
+- O nó Android lê o perfil agregado diretamente do SQLite local a cada pergunta e envia apenas estatísticas ao Ollama. O contexto inclui partidas baixadas/analisadas, padrões de erro, perdas por fase e uma comparação aproximada de erros detectados por partida entre os dois grupos mais recentes de até dez partidas. PGN/FEN e lances não são enviados como contexto ao modelo. A precisão percentual completa ainda não está disponível: para calculá-la, o analisador precisa registrar a avaliação de todos os lances, não apenas dos erros sinalizados. A tendência de erros é um indicador aproximado, não uma medida completa de força.
