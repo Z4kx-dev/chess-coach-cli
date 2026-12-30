@@ -53,7 +53,7 @@ async def chat(body: ChatRequest, x_api_key: str | None = Header(default=None)):
     pending[request_id] = queue
     try:
         await node_socket.send_json({
-            "type": "generate", "id": request_id, "system": SYSTEM_PROMPT,
+            "type": ("sync" if body.message.strip().lower() == "/sync" else "stats" if body.message.strip().lower() == "/stats" else "generate"), "id": request_id, "system": SYSTEM_PROMPT,
             "message": body.message, "history": body.history[-6:]
         })
     except (WebSocketDisconnect, RuntimeError):
