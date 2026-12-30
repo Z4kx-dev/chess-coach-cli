@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sqlite3
 import sys
-import time
 from pathlib import Path
 from urllib.parse import quote
 
@@ -45,6 +45,37 @@ def load_player_context() -> dict:
     profile = ChessDatabase(str(db_path)).player_profile()
     profile["chesscom_username"] = username or None
     profile["profile_status"] = "ready" if profile.get("games_analyzed", 0) else "no_analyzed_games"
+    # A cautious trend indicator: average detected errors per analyzed game,
+    # comparing two consecutive groups of up to ten games.
+    with sqlite3.connect(str(db_path), timeout=10) as conn:
+        rows = conn.execute(
+            """
+            SELECT g.game_id, COUNT(m.id) AS errors
+            FROM games g LEFT JOIN mistakes m ON m.game_id = g.game_id
+            WHERE g.analyzed_at IS NOT NULL
+            GROUP BY g.game_id
+            ORDER BY g.end_time DESC
+            LIMIT 20
+            """
+        ).fetchall()
+    recent = [int(row[1]) for row in rows[:10]]
+    previous = [int(row[1]) for row in rows[10:20]]
+    if recent and previous:
+        recent_avg = sum(recent) / len(recent)
+        previous_avg = sum(previous) / len(previous)
+        delta = recent_avg - previous_avg
+        profile["recent_error_trend"] = {
+            "recent_games": len(recent),
+            "previous_games": len(previous),
+            "recent_errors_per_game": round(recent_avg, 2),
+            "previous_errors_per_game": round(previous_avg, 2),
+            "direction": "fewer_detected_errors" if delta < -0.05 else (
+                "more_detected_errors" if delta > 0.05 else "stable"
+            ),
+            "caution": "Indicador aproximado baseado apenas em erros detectados pelo analisador atual; não é uma medida completa de força ou precisão."
+        }
+    else:
+        profile["recent_error_trend"] = None
     profile["accuracy_percent"] = None
     profile["accuracy_note"] = (
         "A precisão percentual ainda não é calculável: a versão atual do banco "
