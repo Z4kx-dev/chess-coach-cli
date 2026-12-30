@@ -19,6 +19,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.database import ChessDatabase
+from core.fetcher import ChessComFetcher
+from core.analyzer import StockfishAnalyzer
 
 SERVER = os.environ["CHESS_COACH_SERVER"].rstrip("/")
 TOKEN = os.environ["CHESS_COACH_NODE_TOKEN"]
@@ -93,6 +95,66 @@ def load_player_context() -> dict:
     return profile
 
 
+
+def load_config() -> dict:
+    path = Path(os.environ.get("CHESS_COACH_CONFIG", ROOT / "config.yaml"))
+    with path.open(encoding="utf-8") as handle:
+        cfg = yaml.safe_load(handle) or {}
+    required = ("chesscom_username", "database_path", "stockfish", "analysis")
+    missing = [key for key in required if key not in cfg]
+    if missing:
+        raise ValueError("Configuração ausente: " + ", ".join(missing))
+    username = str(cfg["chesscom_username"]).strip()
+    if not username or username == "SEU_USUARIO_CHESS_COM":
+        raise ValueError("Configure chesscom_username no config.yaml do celular.")
+    db_path = Path(cfg["database_path"]).expanduser()
+    if not db_path.is_absolute():
+        db_path = ROOT / db_path
+    cfg["_database_path"] = str(db_path)
+    return cfg
+
+
+def perform_sync(emit) -> None:
+    cfg = load_config()
+    db = ChessDatabase(cfg["_database_path"])
+    ac = cfg["analysis"]
+    emit("1/3 · Conectando ao Chess.com…\\n")
+    fetcher = ChessComFetcher(cfg["chesscom_username"], db,
+        ac.get("user_agent", "ChessCoachCLI/2.0"),
+        int(ac.get("request_timeout_seconds", 30)))
+    result = fetcher.sync(int(ac.get("max_games_per_sync", 0)))
+    emit(f"Sincronização: {result['downloaded']} encontradas, {result['inserted']} novas.\\n")
+    pending = db.pending_games()
+    emit(f"2/3 · {len(pending)} partidas pendentes.\\n")
+    analyzed_now = failed = 0
+    if pending:
+        sf = cfg["stockfish"]
+        emit("3/3 · Iniciando Stockfish local no Android…\\n")
+        with StockfishAnalyzer(sf["path"], sf.get("depth", 12), sf.get("time_limit", 0.1),
+            sf.get("threads", 2), sf.get("hash_mb", 128), sf.get("move_overhead_ms", 20),
+            ac.get("mistake_cpl", 100), ac.get("blunder_cpl", 200),
+            sf.get("critical_depth", 16), sf.get("critical_time_limit", 0.35), db=db) as engine:
+            total = len(pending)
+            for index, game in enumerate(pending, 1):
+                try:
+                    mistakes = engine.analyze_game(game["pgn"], game["player_color"])
+                    db.add_mistakes(game["game_id"], mistakes)
+                    db.mark_analyzed(game["game_id"])
+                    analyzed_now += 1
+                except Exception as exc:
+                    failed += 1
+                    emit(f"Partida {index}/{total}: falha ({type(exc).__name__}).\\n")
+                if index == total or index % max(1, min(5, total // 10 or 1)) == 0:
+                    emit(f"Progresso: {index}/{total} · {analyzed_now} analisadas · {failed} falhas.\\n")
+    p = db.player_profile()
+    emit(f"\\nConcluído.\\nPartidas no banco: {p['games_downloaded']}\\nPartidas analisadas: {p['games_analyzed']}\\nPendentes: {p['pending_games']}\\nNesta execução: {analyzed_now} analisadas, {failed} falhas.\\n")
+
+
+def perform_stats(emit) -> None:
+    cfg = load_config()
+    p = ChessDatabase(cfg["_database_path"]).player_profile()
+    emit(f"Estatísticas atuais\\nPartidas baixadas: {p['games_downloaded']}\\nPartidas analisadas: {p['games_analyzed']}\\nPendentes: {p['pending_games']}\\nErros detectados: {p['mistakes_count']}\\n")
+
 def build_messages(job: dict) -> list[dict]:
     try:
         profile = load_player_context()
@@ -161,21 +223,33 @@ async def run():
                 print("Conectado ao Chess Coach. Aguardando solicitações...", flush=True)
                 async for raw in ws:
                     job = json.loads(raw)
-                    if job.get("type") != "generate":
+                    kind = job.get("type")
+                    if kind not in ("generate", "sync", "stats"):
                         continue
                     request_id = job.get("id")
-                    print(f"Solicitação recebida: {request_id}. Consultando perfil e enviando ao Ollama ({MODEL})...", flush=True)
                     try:
-                        iterator = iter(stream_answer(job))
-                        while True:
-                            has_piece, piece = await asyncio.to_thread(next_stream_piece, iterator)
-                            if not has_piece:
-                                break
-                            await ws.send(json.dumps({"type": "chunk", "id": request_id, "content": piece}, ensure_ascii=False))
+                        if kind in ("sync", "stats"):
+                            loop = asyncio.get_running_loop()
+                            queue: asyncio.Queue = asyncio.Queue()
+                            def emit(piece):
+                                loop.call_soon_threadsafe(queue.put_nowait, piece)
+                            task = asyncio.create_task(asyncio.to_thread(perform_sync if kind == "sync" else perform_stats, emit))
+                            while not task.done() or not queue.empty():
+                                try:
+                                    piece = await asyncio.wait_for(queue.get(), timeout=0.25)
+                                    await ws.send(json.dumps({"type": "chunk", "id": request_id, "content": piece}, ensure_ascii=False))
+                                except asyncio.TimeoutError:
+                                    pass
+                            await task
+                        else:
+                            iterator = iter(stream_answer(job))
+                            while True:
+                                has_piece, piece = await asyncio.to_thread(next_stream_piece, iterator)
+                                if not has_piece:
+                                    break
+                                await ws.send(json.dumps({"type": "chunk", "id": request_id, "content": piece}, ensure_ascii=False))
                         await ws.send(json.dumps({"type": "done", "id": request_id}, ensure_ascii=False))
-                        print(f"Ollama concluiu a solicitação {request_id}.", flush=True)
                     except Exception as exc:
-                        print(f"Erro no Ollama para {request_id}: {exc}", flush=True)
                         await ws.send(json.dumps({"type": "error", "id": request_id, "error": str(exc)[:500]}, ensure_ascii=False))
         except KeyboardInterrupt:
             return
