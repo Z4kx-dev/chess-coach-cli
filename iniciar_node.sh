@@ -8,7 +8,7 @@ cd "$ROOT"
 ENV_FILE="$ROOT/.env.node"
 SERVER_DEFAULT="https://chess-coach-web-snbb.onrender.com"
 
-echo "=== Chess Coach | Inicialização automática ==="
+echo "=== Chess Coach | Inicialização automática ==="\n\n# Mantém a CPU acordada quando o Termux:API estiver instalado.\nif command -v termux-wake-lock >/dev/null 2>&1; then\n  termux-wake-lock || true\n  echo "Wake lock ativo."\nelse\n  echo "Aviso: termux-wake-lock indisponível; instale Termux:API para reduzir suspensões."\nfi
 
 # Carrega configurações locais sem imprimir segredos.
 if [[ -f "$ENV_FILE" ]]; then
@@ -71,4 +71,4 @@ fi
 echo "Servidor: $CHESS_COACH_SERVER"
 echo "Modelo: $OLLAMA_MODEL"
 echo "Iniciando o Node..."
-exec python node/chess_coach_node.py
+while true; do\n  echo "Iniciando o processo Node..."\n  python node/chess_coach_node.py\n  code=$?\n  echo "O Node encerrou (código $code). Nova tentativa em 5 segundos..."\n  sleep 5\ndone
