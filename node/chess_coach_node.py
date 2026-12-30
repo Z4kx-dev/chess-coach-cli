@@ -117,7 +117,7 @@ def generate(job: dict) -> str:
     messages.append({"role": "user", "content": job["message"]})
     response = requests.post(OLLAMA_URL, json={
         "model": MODEL, "messages": messages, "stream": False,
-        "options": {"temperature": 0.3, "repeat_penalty": 1.15, "num_ctx": 4096}
+        "options": {"temperature": 0.3, "repeat_penalty": 1.15, "num_ctx": 2048, "num_thread": 4, "num_batch": 128}
     }, timeout=TIMEOUT)
     response.raise_for_status()
     answer = response.json().get("message", {}).get("content", "").strip()
