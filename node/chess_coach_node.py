@@ -135,6 +135,12 @@ def stream_answer(job: dict):
         if data.get("done"):
             break
 
+def next_stream_piece(iterator):
+    try:
+        return True, next(iterator)
+    except StopIteration:
+        return False, ""
+
 
 async def run():
     url = SERVER.replace("https://", "wss://").replace("http://", "ws://") + "/node?token=" + quote(TOKEN, safe="")
@@ -160,7 +166,11 @@ async def run():
                     request_id = job.get("id")
                     print(f"Solicitação recebida: {request_id}. Consultando perfil e enviando ao Ollama ({MODEL})...", flush=True)
                     try:
-                        for piece in stream_answer(job):
+                        iterator = iter(stream_answer(job))
+                        while True:
+                            has_piece, piece = await asyncio.to_thread(next_stream_piece, iterator)
+                            if not has_piece:
+                                break
                             await ws.send(json.dumps({"type": "chunk", "id": request_id, "content": piece}, ensure_ascii=False))
                         await ws.send(json.dumps({"type": "done", "id": request_id}, ensure_ascii=False))
                         print(f"Ollama concluiu a solicitação {request_id}.", flush=True)
