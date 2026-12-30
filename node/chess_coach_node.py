@@ -46,10 +46,13 @@ async def run():
                     if job.get("type") != "generate":
                         continue
                     request_id = job.get("id")
+                    print(f"Solicitação recebida: {request_id}. Enviando ao Ollama ({MODEL})...", flush=True)
                     try:
                         answer = await asyncio.to_thread(generate, job)
+                        print(f"Ollama respondeu à solicitação {request_id}.", flush=True)
                         result = {"type": "result", "id": request_id, "answer": answer}
                     except Exception as exc:
+                        print(f"Erro no Ollama para {request_id}: {exc}", flush=True)
                         result = {"type": "result", "id": request_id, "error": str(exc)[:500]}
                     await ws.send(json.dumps(result, ensure_ascii=False))
         except KeyboardInterrupt:
