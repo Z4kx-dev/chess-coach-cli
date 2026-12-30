@@ -120,7 +120,7 @@ class ChessDatabase:
             mistakes = conn.execute("SELECT COUNT(*),COALESCE(SUM(cpl),0) FROM mistakes").fetchone()
             def top(where: str = "", params: tuple = ()):
                 rows = conn.execute(f"""
-                    SELECT tag,COUNT(*) AS count FROM mistakes,
+                    SELECT json_each.value AS tag,COUNT(*) AS count FROM mistakes,
                     json_each(mistakes.tags) WHERE 1=1 {where}
                     GROUP BY tag ORDER BY count DESC LIMIT 3
                 """, params).fetchall()
