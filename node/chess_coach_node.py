@@ -93,37 +93,47 @@ def load_player_context() -> dict:
     return profile
 
 
-def generate(job: dict) -> str:
+def build_messages(job: dict) -> list[dict]:
     try:
         profile = load_player_context()
     except Exception as exc:
         profile = {"profile_status": "unavailable", "message": f"Falha ao consultar SQLite local: {type(exc).__name__}"}
     context = (
-        "PERFIL REAL DO JOGADOR (lido do SQLite local no Android; fonte estatística):\n"
+        "PERFIL REAL DO JOGADOR (lido do SQLite local no Android; fonte estatística):\\n"
         + json.dumps(profile, ensure_ascii=False, separators=(",", ":"))
-        + "\nREGRAS PARA USAR O PERFIL:\n"
-        "- Responda perguntas pessoais usando estes dados, não invente estatísticas.\n"
-        "- Se não houver partidas analisadas, explique que é necessário sincronizar/analisar partidas.\n"
-        "- Para erros frequentes, use top_overall e phase_losses. Traduza os códigos técnicos em conceitos de xadrez.\n"
-        "- Para evolução, informe claramente quando os dados atuais não permitem uma comparação temporal confiável.\n"
-        "- Para precisão, não invente porcentagem: accuracy_percent nulo significa que ainda não é calculada.\n"
-        "- Para estudo semanal, use weekly_study_plan como prioridades iniciais e monte exercícios conceituais.\n"
-        "- Nunca revele PGN, FEN, SAN, UCI, coordenadas ou lances específicos.\n"
+        + "\\nREGRAS PARA USAR O PERFIL:\\n"
+        "- Responda perguntas pessoais usando estes dados, não invente estatísticas.\\n"
+        "- Se não houver partidas analisadas, explique que é necessário sincronizar/analisar partidas.\\n"
+        "- Para erros frequentes, use top_overall e phase_losses. Traduza os códigos técnicos em conceitos de xadrez.\\n"
+        "- Para evolução, informe claramente quando os dados atuais não permitem uma comparação temporal confiável.\\n"
+        "- Para precisão, não invente porcentagem: accuracy_percent nulo significa que ainda não é calculada.\\n"
+        "- Para estudo semanal, use weekly_study_plan como prioridades iniciais e monte exercícios conceituais.\\n"
+        "- Nunca revele PGN, FEN, SAN, UCI, coordenadas ou lances específicos.\\n"
     )
-    messages = [{"role": "system", "content": job["system"] + "\n\n" + context}]
-    for item in job.get("history", [])[-10:]:
+    messages = [{"role": "system", "content": job["system"] + "\\n\\n" + context}]
+    for item in job.get("history", [])[-6:]:
         if item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
             messages.append({"role": item["role"], "content": item["content"]})
     messages.append({"role": "user", "content": job["message"]})
+    return messages
+
+
+def stream_answer(job: dict):
     response = requests.post(OLLAMA_URL, json={
-        "model": MODEL, "messages": messages, "stream": False,
-        "options": {"temperature": 0.3, "repeat_penalty": 1.15, "num_ctx": 2048, "num_thread": 4, "num_batch": 128}
-    }, timeout=TIMEOUT)
+        "model": MODEL, "messages": build_messages(job), "stream": True,
+        "keep_alive": "10m",
+        "options": {"temperature": 0.3, "repeat_penalty": 1.1, "num_ctx": 1536, "num_thread": 4, "num_batch": 128, "num_predict": 256}
+    }, stream=True, timeout=TIMEOUT)
     response.raise_for_status()
-    answer = response.json().get("message", {}).get("content", "").strip()
-    if not answer:
-        raise RuntimeError("Ollama retornou resposta vazia.")
-    return answer
+    for line in response.iter_lines():
+        if not line:
+            continue
+        data = json.loads(line)
+        piece = data.get("message", {}).get("content", "")
+        if piece:
+            yield piece
+        if data.get("done"):
+            break
 
 
 async def run():
@@ -150,13 +160,13 @@ async def run():
                     request_id = job.get("id")
                     print(f"Solicitação recebida: {request_id}. Consultando perfil e enviando ao Ollama ({MODEL})...", flush=True)
                     try:
-                        answer = await asyncio.to_thread(generate, job)
-                        print(f"Ollama respondeu à solicitação {request_id}.", flush=True)
-                        result = {"type": "result", "id": request_id, "answer": answer}
+                        for piece in stream_answer(job):
+                            await ws.send(json.dumps({"type": "chunk", "id": request_id, "content": piece}, ensure_ascii=False))
+                        await ws.send(json.dumps({"type": "done", "id": request_id}, ensure_ascii=False))
+                        print(f"Ollama concluiu a solicitação {request_id}.", flush=True)
                     except Exception as exc:
                         print(f"Erro no Ollama para {request_id}: {exc}", flush=True)
-                        result = {"type": "result", "id": request_id, "error": str(exc)[:500]}
-                    await ws.send(json.dumps(result, ensure_ascii=False))
+                        await ws.send(json.dumps({"type": "error", "id": request_id, "error": str(exc)[:500]}, ensure_ascii=False))
         except KeyboardInterrupt:
             return
         except Exception as exc:
