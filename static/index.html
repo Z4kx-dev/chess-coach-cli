@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chess Coach</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0d1118;color:#e8edf5}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:18px}
+main{width:min(760px,100%);height:min(850px,94vh);display:flex;flex-direction:column;background:#151d29;border:1px solid #293648;border-radius:18px;overflow:hidden}
+header{padding:18px 20px;border-bottom:1px solid #293648}h1{font-size:20px;margin:0 0 5px}small{color:#9aabc0}
+#setup{display:flex;gap:8px;padding:12px 16px;border-bottom:1px solid #293648}input,textarea,button{font:inherit;border-radius:10px;border:1px solid #34445a;background:#0e1622;color:#eef4ff;padding:11px}
+#token{flex:1;min-width:0}button{background:#2469b4;border:0;cursor:pointer}#status{padding:8px 16px;color:#9aabc0;font-size:13px}
+#messages{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}.bubble{padding:12px 14px;border-radius:13px;max-width:90%;white-space:pre-wrap;line-height:1.5}.user{align-self:flex-end;background:#174a78}.bot{align-self:flex-start;background:#263345}
+form{display:flex;gap:8px;padding:14px;border-top:1px solid #293648}textarea{resize:none;flex:1;min-height:48px;max-height:130px}button:disabled{opacity:.5}
+</style></head><body><main>
+<header><h1>♟ Chess Coach</h1><small>Treinador pessoal com análise conceitual, sem spoilers de lances.</small></header>
+<div id="setup"><input id="token" type="password" placeholder="Token de acesso"><button id="save">Conectar</button></div>
+<div id="status">Informe o token para verificar o nó de IA.</div><section id="messages"><div class="bubble bot">Olá! Quando o nó do celular estiver conectado, podemos conversar sobre seus padrões de jogo.</div></section>
+<form id="form"><textarea id="message" placeholder="Pergunte ao treinador..." required></textarea><button id="send">Enviar</button></form>
+</main><script>
+const $=id=>document.getElementById(id);let history=[];
+function token(){return sessionStorage.getItem('cc-token')||''}
+function bubble(text,kind){const d=document.createElement('div');d.className='bubble '+kind;d.textContent=text;$('messages').append(d);$('messages').scrollTop=$('messages').scrollHeight}
+async function status(){try{const r=await fetch('/api/status',{headers:{'X-API-Key':token()}});if(!r.ok)throw Error();const d=await r.json();$('status').textContent=d.node_connected?'● Nó de IA conectado':'○ Nó de IA offline';$('status').style.color=d.node_connected?'#67d69b':'#e6b75d'}catch{$('status').textContent='Token inválido ou servidor indisponível.'}}
+$('save').onclick=()=>{sessionStorage.setItem('cc-token',$('token').value.trim());status()};
+$('form').onsubmit=async e=>{e.preventDefault();const msg=$('message').value.trim();if(!msg)return;$('message').value='';bubble(msg,'user');$('send').disabled=true;$('status').textContent='O treinador está pensando...';try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-API-Key':token()},body:JSON.stringify({message:msg,history})});const d=await r.json();if(!r.ok)throw Error(d.detail||'Falha na solicitação');bubble(d.answer,'bot');history.push({role:'user',content:msg},{role:'assistant',content:d.answer});history=history.slice(-10)}catch(err){bubble(err.message,'bot')}finally{$('send').disabled=false;status()}};
+$('token').value=token();if(token())status();setInterval(()=>{if(token())status()},15000);
+</script></body></html>
