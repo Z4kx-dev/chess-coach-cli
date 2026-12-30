@@ -61,6 +61,9 @@ if [[ -z "${CHESS_COACH_NODE_TOKEN:-}" ]]; then
   exit 1
 fi
 
+# O token digitado no primeiro uso também precisa ser herdado pelo Python.
+export CHESS_COACH_NODE_TOKEN
+
 # Confirma que o Ollama está acessível; tenta iniciá-lo se necessário.
 if ! curl -fsS --max-time 2 "http://127.0.0.1:11434/api/tags" >/dev/null 2>&1; then
   if command -v ollama >/dev/null 2>&1; then
@@ -86,8 +89,11 @@ echo "Modelo: $OLLAMA_MODEL"
 echo "Iniciando o Node..."
 while true; do
   echo "Iniciando o processo Node..."
-  python node/chess_coach_node.py
-  code=$?
+  if python node/chess_coach_node.py; then
+    code=0
+  else
+    code=$?
+  fi
   echo "O Node encerrou (código $code). Nova tentativa em 5 segundos..."
   sleep 5
 done
