@@ -140,9 +140,13 @@ def main() -> int:
                 console.print("[yellow]Nenhuma partida analisada. Use /sync.[/]")
             else:
                 g = report["game"]
+                safe_mistakes = [
+                    {k: item[k] for k in ("move_number", "phase", "cpl", "severity", "tags")}
+                    for item in report["mistakes"]
+                ]
                 context = {"resultado": g["result"], "cor": g["player_color"],
                            "ritmo": g["time_class"], "eco": g["eco"],
-                           "erros_conceituais": report["mistakes"]}
+                           "erros_conceituais": safe_mistakes}
                 history.clear()
                 console.print(Panel(f"Resultado: {g['result']} · Cor: {g['player_color']}\n"
                                     f"Erros conceituais: {len(report['mistakes'])}",
