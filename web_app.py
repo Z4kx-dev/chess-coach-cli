@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="Chess Coach")
@@ -15,7 +15,7 @@ NODE_TOKEN = os.environ.get("CHESS_COACH_NODE_TOKEN", "")
 WEB_TOKEN = os.environ.get("CHESS_COACH_WEB_TOKEN", "")
 node_socket: WebSocket | None = None
 node_lock = asyncio.Lock()
-pending: dict[str, asyncio.Future[str]] = {}
+pending: dict[str, asyncio.Queue] = {}
 
 SYSTEM_PROMPT = """Você é o treinador do Chess Coach. Ensine conceitos, padrões, cálculo e
 tomada de decisão. NUNCA revele, sugira ou escreva lances específicos, coordenadas,
@@ -49,22 +49,35 @@ async def chat(body: ChatRequest, x_api_key: str | None = Header(default=None)):
     if node_socket is None:
         raise HTTPException(status_code=503, detail="Nó de IA offline. Abra o Chess Coach Node no celular.")
     request_id = str(uuid.uuid4())
-    loop = asyncio.get_running_loop()
-    future: asyncio.Future[str] = loop.create_future()
-    pending[request_id] = future
+    queue: asyncio.Queue = asyncio.Queue()
+    pending[request_id] = queue
     try:
         await node_socket.send_json({
             "type": "generate", "id": request_id, "system": SYSTEM_PROMPT,
-            "message": body.message, "history": body.history[-10:]
+            "message": body.message, "history": body.history[-6:]
         })
-        answer = await asyncio.wait_for(future, timeout=240)
-        return {"answer": answer}
-    except asyncio.TimeoutError:
-        raise HTTPException(status_code=504, detail="O nó demorou demais para responder.")
     except (WebSocketDisconnect, RuntimeError):
-        raise HTTPException(status_code=503, detail="Conexão com o nó foi perdida.")
-    finally:
         pending.pop(request_id, None)
+        raise HTTPException(status_code=503, detail="Conexão com o nó foi perdida.")
+
+    async def response_stream():
+        try:
+            while True:
+                item = await asyncio.wait_for(queue.get(), timeout=240)
+                if item["type"] == "chunk":
+                    yield item["content"]
+                elif item["type"] == "done":
+                    break
+                elif item["type"] == "error":
+                    yield "\\n[Erro do treinador: " + item.get("error", "falha") + "]"
+                    break
+        except asyncio.TimeoutError:
+            yield "\\n[Tempo limite: o nó demorou demais para responder.]"
+        finally:
+            pending.pop(request_id, None)
+
+    return StreamingResponse(response_stream(), media_type="text/plain; charset=utf-8",
+                             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
 
 @app.websocket("/node")
 async def node(websocket: WebSocket, token: str = ""):
@@ -82,19 +95,15 @@ async def node(websocket: WebSocket, token: str = ""):
         await websocket.send_json({"type": "connected"})
         while True:
             data = await websocket.receive_json()
-            if data.get("type") == "result":
-                future = pending.get(str(data.get("id", "")))
-                if future and not future.done():
-                    if data.get("error"):
-                        future.set_exception(RuntimeError(str(data["error"])))
-                    else:
-                        future.set_result(str(data.get("answer", "")))
+            if data.get("type") in ("chunk", "done", "error"):
+                queue = pending.get(str(data.get("id", "")))
+                if queue is not None:
+                    await queue.put(data)
     except WebSocketDisconnect:
         pass
     finally:
         async with node_lock:
             if node_socket is websocket:
                 node_socket = None
-        for future in list(pending.values()):
-            if not future.done():
-                future.set_exception(RuntimeError("Nó desconectado"))
+        for queue in list(pending.values()):
+            await queue.put({"type": "error", "error": "Nó desconectado"})
