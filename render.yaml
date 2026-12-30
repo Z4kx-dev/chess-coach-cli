@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: chess-coach-web
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn web_app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: CHESS_COACH_NODE_TOKEN
+        generateValue: true
+      - key: CHESS_COACH_WEB_TOKEN
+        generateValue: true
